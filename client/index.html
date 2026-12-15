@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>THE LAST NIGHT: NEVADA ZOMBIE</title>
+<meta name="description" content="Cooperative 3D browser zombie survival shooter — survive 30 waves in an abandoned Nevada city, solo or with friends.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
+<link rel="stylesheet" href="styles/main.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script>
+  // Dynamic loader for Socket.IO that works if opened as file or served.
+  (function() {
+    var script = document.createElement('script');
+    script.src = '/socket.io/socket.io.js';
+    script.onerror = function() {
+      console.warn('Socket.IO not served; using fallback shim.');
+      var shim = document.createElement('script');
+      shim.textContent = `(function(){ window.io = function(){ console.warn('MP disabled: Socket.IO not available'); return { on:()=>{}, emit:()=>{}, disconnect:()=>{} }; }; })();`;
+      document.head.appendChild(shim);
+    };
+    document.head.appendChild(script);
+  })();
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="gl-wrap"></div>
+
+  <!-- ============ LOADING ============ -->
+  <div id="loading-screen" class="overlay">
+    <div>
+      <h1 class="game-title">THE LAST NIGHT<span class="storm">: NEVADA </span><span class="sub">ZOMBIE</span></h1>
+      <div class="load-bar-wrap"><div id="load-bar" class="load-bar"></div></div>
+      <div id="load-status" class="load-status">INITIALIZING…</div>
+      <div class="spinner"></div>
+      <div id="load-error" class="hidden"></div>
+      <p class="hint-text" style="text-align:center;margin-top:18px">NEVADA ZOMBIE — survive 30 waves. Needs internet for the Three.js CDN. No accounts, fresh session every entry.</p>
+    </div>
+  </div>
+
+  <!-- ============ MAIN MENU ============ -->
+  <div id="menu-screen" class="overlay hidden">
+    <div class="version-chip">NEVADA BUILD · v1.1.2 SURVIVAL UPDATE</div>
+    <div class="menu-col">
+      <div id="menu-kicker">Signal lost · Sector 7 · Night 1</div>
+      <h1 class="game-title">THE LAST NIGHT<span class="storm">: NEVADA </span><span class="sub">ZOMBIE</span></h1>
+      <p class="tagline" style="text-align:left">Thirty waves stand between you and dawn.</p>
+      <div style="margin-top:18px">
+        <button class="btn primary menu-btn" id="btn-solo"><span class="ico">🎯</span><span>PLAY SOLO<small>30 waves · bosses at 10 / 20 / 30 · earn coins, gear up</small></span></button>
+        <button class="btn menu-btn" id="btn-multi"><span class="ico">👥</span><span>CREATE PARTY<small>Host a squad · share a private 6-character code</small></span></button>
+        <button class="btn menu-btn" id="btn-join-direct"><span class="ico">🔑</span><span>JOIN PARTY<small>Enter your friend’s party code</small></span></button>
+        <button class="btn menu-btn" id="btn-settings"><span class="ico">⚙️</span><span>SETTINGS<small>Audio · graphics · controls · camera</small></span></button>
+      </div>
+      <div class="menu-footer">
+        <span class="kbd">WASD</span> move · mouse aim · <span class="kbd">Shift</span> sprint · <span class="kbd">R</span> reload · <span class="kbd">1–5</span> weapons · <span class="kbd">B</span> shop · <span class="kbd">U</span> upgrades · <span class="kbd">Esc</span> pause<br>
+        Every entry starts a fresh session — nickname, character, coins and waves reset.
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ NICKNAME ============ -->
+  <div id="nick-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(440px,94vw)">
+      <div class="panel-title">ENTER <span class="accent">NICKNAME</span></div>
+      <p class="hint-text" style="text-align:center">No account needed. Your nickname appears above your survivor for your squad.</p>
+      <div class="field-label">Nickname (2–16 characters)</div>
+      <input id="nick-input" class="text-input" maxlength="24" placeholder="e.g. GhostRider" autocomplete="off">
+      <div id="nick-error" class="error-text"></div>
+      <button class="btn primary" id="btn-nick-next">CONTINUE →</button>
+      <button class="btn" id="btn-nick-back">← BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ CHARACTER SELECT ============ -->
+  <div id="char-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(860px,96vw)">
+      <div class="panel-title">CHOOSE YOUR <span class="accent">SURVIVOR</span></div>
+      <p class="hint-text" style="text-align:center">20 survivors. Each has a unique outfit, build and edge in the field. Stats nudge health, speed and stamina — guns do the talking.</p>
+      <div id="char-grid" class="char-grid" style="margin-top:14px"></div>
+      <div class="char-detail" id="char-detail"></div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn" id="btn-char-back" style="flex:0 0 auto;width:auto">← BACK</button>
+        <button class="btn primary" id="btn-char-confirm">DEPLOY WITH THIS SURVIVOR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MODE / PARTY CHOICE ============ -->
+  <div id="mode-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(520px,94vw)">
+      <div class="panel-title">GAME <span class="accent">MODE</span></div>
+      <p class="hint-text" style="text-align:center;margin-bottom:8px" id="mode-subtitle">Solo runs are host-authoritative in your browser. Parties sync through the server — one shared war.</p>
+      <button class="btn primary" id="btn-mode-solo">🎯 PLAY SOLO<small style="display:block;font-size:11px;color:#f0c9c4;text-transform:none;letter-spacing:0">30 waves · individual coins, weapons &amp; upgrades</small></button>
+      <button class="btn" id="btn-mode-create">👥 CREATE PARTY<small style="display:block;font-size:11px;color:var(--dim);text-transform:none;letter-spacing:0">Host a squad · share the 6-character code</small></button>
+      <button class="btn" id="btn-mode-join">🔑 JOIN PARTY<small style="display:block;font-size:11px;color:var(--dim);text-transform:none;letter-spacing:0">Enter a friend's room code</small></button>
+      <button class="btn" id="btn-mode-back">← BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ JOIN PARTY ============ -->
+  <div id="join-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(440px,94vw)">
+      <div class="panel-title">JOIN <span class="accent">PARTY</span></div>
+      <div class="field-label">6-character room code</div>
+      <input id="join-code" class="text-input code-input" maxlength="6" placeholder="XXXXXX" autocomplete="off">
+      <div id="join-error" class="error-text"></div>
+      <button class="btn primary" id="btn-join-go">JOIN PARTY</button>
+      <button class="btn" id="btn-join-back">← BACK</button>
+    </div>
+  </div>
+
+  <!-- ============ PARTY LOBBY ============ -->
+  <div id="lobby-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(560px,94vw)">
+      <div class="panel-title">PARTY <span class="accent">LOBBY</span></div>
+      <p class="hint-text" style="text-align:center">Share this code — friends open the game, choose MULTIPLAYER → JOIN PARTY, and enter it.</p>
+      <div class="code-box">
+        <div class="code-display" id="lobby-code">······</div>
+        <button class="btn gold small" id="btn-copy-code">COPY</button>
+      </div>
+      <div id="lobby-players"></div>
+      <div id="lobby-error" class="error-text"></div>
+      <div class="btn-row">
+        <button class="btn small" id="btn-lobby-leave">LEAVE PARTY</button>
+        <button class="btn small" id="btn-lobby-char">CHANGE SURVIVOR</button>
+      </div>
+      <button class="btn primary" id="btn-lobby-start" style="margin-top:12px">▶ START GAME (HOST)</button>
+      <p class="hint-text" id="lobby-note" style="text-align:center;margin-top:8px"></p>
+    </div>
+  </div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div id="damage-vignette"></div>
+    <div id="crosshair"><div class="dot"></div></div>
+    <div id="hitmarker"></div>
+    <div class="hud-top-left">
+      <div id="teammates"></div>
+    </div>
+    <div id="minimap-wrap"><div class="mini-title">NEVADA · SECTOR MAP <span> M </span></div><canvas id="minimap-canvas" width="180" height="180"></canvas></div>
+    <div id="chat-panel">
+      <div id="chat-log" aria-live="polite"></div>
+      <div class="chat-entry"><span>PARTY</span><input id="chat-input" maxlength="180" placeholder="Press Enter to chat…" autocomplete="off"></div>
+    </div>
+    <div id="map-overlay" class="hidden"><div class="map-card"><div class="map-head">NEVADA WORLD MAP <span>Press M to close</span></div><canvas id="world-map-canvas" width="640" height="640"></canvas><p>Gold: you · Blue: teammates · Map grid is schematic</p></div></div>
+    <div class="hud-top-center">
+      <div class="wave-banner" id="hud-wave">WAVE 1</div>
+      <div class="wave-sub" id="hud-remaining">HOSTILES REMAINING: —</div>
+    </div>
+    <div class="hud-coins"><small>COINS</small><span id="hud-coins">0</span></div>
+    <div class="hud-bottom-left">
+      <div class="bar-wrap" style="height:24px"><div class="bar-fill" id="hp-fill" style="width:100%"></div><div class="bar-text" id="hp-text">100 HP</div></div>
+      <div class="bar-wrap" style="height:14px"><div class="bar-fill stamina" id="stam-fill" style="width:100%"></div><div class="bar-text" id="stam-text" style="font-size:10px">STAMINA</div></div>
+      <div id="hud-shop-hints">Press <span class="kbd">B</span> Weapon Shop &nbsp; <span class="kbd">U</span> Upgrades &nbsp; <span class="kbd">V</span> Camera &nbsp; <span class="kbd">M</span> Map &nbsp; <span class="kbd">Esc</span> Pause</div>
+    </div>
+    <div class="hud-bottom-right">
+      <div class="weapon-panel">
+        <div class="weapon-name" id="hud-weapon-name">PT-9 Ranger Pistol</div>
+        <div><span class="ammo-big"><span id="hud-ammo">12</span><span class="reserve"> / <span id="hud-mag">12</span></span></span></div>
+        <div class="reload-hint hidden" id="hud-reload">RELOADING…</div>
+        <div class="weapon-slots" id="hud-slots"></div>
+      </div>
+    </div>
+    <div id="boss-bar-wrap" class="hidden">
+      <div id="boss-name">THE WARDEN</div>
+      <div class="bar-wrap" id="boss-bar"><div class="bar-fill" id="boss-fill" style="width:100%"></div></div>
+    </div>
+    <div id="loot-prompt" class="hidden" style="position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:rgba(10,12,16,.85);border:1px solid #b8860b;border-radius:10px;padding:10px 18px;font-size:15px;text-align:center;pointer-events:none"></div>
+    <div id="downed-banner" class="hidden">💀 YOU ARE DOWN — A TEAMMATE MUST LOOK AT YOU AND HOLD N FOR 5 SECONDS</div>
+    <div class="big-announce" id="announce"></div>
+    <div id="toasts"></div>
+  </div>
+
+  <!-- touch controls -->
+  <div id="touch-ui" class="hidden">
+    <div id="touch-look"></div>
+    <div class="joy-base" id="joy-base"><div class="joy-knob" id="joy-knob"></div></div>
+    <div id="touch-weapons"></div>
+    <button class="tbtn" id="t-fire">FIRE</button>
+    <button class="tbtn" id="t-jump">JUMP</button>
+    <button class="tbtn" id="t-reload">RELOAD</button>
+    <button class="tbtn" id="t-sprint">SPRINT</button>
+    <button class="tbtn" id="t-loot">LOOT</button>
+    <button class="tbtn" id="t-camera">CAMERA</button>
+  </div>
+
+  <!-- ============ SHOP (weapons + upgrades tabs) ============ -->
+  <div id="shop-screen" class="overlay hidden" style="z-index:30">
+    <div class="screen-panel" style="width:min(760px,96vw)">
+      <div class="panel-title">SUPPLY <span class="accent" id="shop-title">WEAPON SHOP</span></div>
+      <p class="hint-text" style="text-align:center">Coins earned from kills this session. Purchases are validated — no free guns in Nevada. <b style="color:var(--gold)" id="shop-coins">0</b> coins available · <span class="kbd">B</span>/<span class="kbd">U</span>/<span class="kbd">Esc</span> to close</p>
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-weapons">🔫 WEAPONS</button>
+        <button class="tab-btn" id="tab-upgrades">🛠️ UPGRADES</button>
+      </div>
+      <div class="shop-grid" id="shop-list"></div>
+      <div class="error-text" id="shop-error"></div>
+      <button class="btn primary" id="btn-shop-close">BACK TO THE FIGHT</button>
+    </div>
+  </div>
+
+  <!-- ============ SETTINGS ============ -->
+  <div id="settings-screen" class="overlay hidden" style="z-index:35">
+    <div class="screen-panel" style="width:min(560px,94vw)">
+      <div class="panel-title">SETTINGS</div>
+      <div id="settings-rows"></div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn" id="btn-settings-close" style="flex:1">CLOSE</button>
+        <button class="btn gold" id="btn-settings-defaults" style="flex:1">RESTORE DEFAULTS</button>
+      </div>
+      <p class="hint-text" style="margin-top:10px">Settings apply immediately and are saved in this browser.</p>
+    </div>
+  </div>
+
+  <!-- ============ PAUSE ============ -->
+  <div id="pause-screen" class="overlay hidden" style="z-index:32">
+    <div class="screen-panel" style="width:min(420px,94vw)">
+      <div class="panel-title">PAUSED</div>
+      <p class="hint-text" style="text-align:center" id="pause-sub">The horde waits for no one… well, briefly.</p>
+      <button class="btn primary" id="btn-resume">▶ RESUME</button>
+      <button class="btn" id="btn-pause-settings">⚙️ SETTINGS</button>
+      <button class="btn" id="btn-pause-shop">🔫 WEAPON SHOP</button>
+      <button class="btn" id="btn-quit">✖ QUIT TO MENU</button>
+    </div>
+  </div>
+
+  <!-- ============ END SCREENS ============ -->
+  <div id="end-screen" class="overlay hidden" style="z-index:34">
+    <div class="screen-panel" style="width:min(480px,94vw)">
+      <div class="panel-title" id="end-title">YOU <span class="accent">DIED</span></div>
+      <p class="hint-text" style="text-align:center" id="end-sub">Nevada claims another survivor.</p>
+      <table class="stats-table" id="end-stats"></table>
+      <button class="btn primary" id="btn-end-menu">BACK TO MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- ============ CREDITS ============ -->
+  <div id="credits-screen" class="overlay hidden">
+    <div class="screen-panel" style="width:min(560px,94vw)">
+      <div class="panel-title">THE LAST NIGHT: <span class="accent">NEVADA ZOMBIE</span></div>
+      <div class="credits-list">
+        <p><b>Game Direction &amp; Design</b> — The Last Night Studio</p>
+        <p><b>3D Technology</b> — Three.js / WebGL · Nevada City built procedurally in-engine</p>
+        <p><b>Multiplayer</b> — Node.js · Express · Socket.IO (server-authoritative)</p>
+        <p><b>Survivors</b> — 20 original characters · procedural articulated rigs</p>
+        <p><b>Audio</b> — fully synthesized with the Web Audio API · no samples, no licenses</p>
+        <p><b>Assets</b> — 100% generated at runtime · zero external models, textures or audio files</p>
+        <p style="margin-top:10px">For everyone still holding the line at dawn.</p>
+      </div>
+      <button class="btn primary" id="btn-credits-back" style="margin-top:16px">← BACK TO MENU</button>
+    </div>
+  </div>
+
+  <div id="menu-toast" class="hidden"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

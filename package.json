@@ -1,0 +1,22 @@
+{
+  "name": "the-last-night-nevada-zombie",
+  "version": "1.1.2",
+  "private": true,
+  "description": "THE LAST NIGHT: NEVADA ZOMBIE \u2014 browser-based co-op survival with day/night, party chat, maps and improved interiors.",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "start:static": "node tools/static-server.mjs",
+    "check": "node tools/check.mjs",
+    "test:logic": "node --test tools/logic.test.mjs",
+    "test:multiplayer": "node tools/multiplayer-test.mjs",
+    "test": "node tools/check.mjs && node --test tools/logic.test.mjs && node tools/multiplayer-test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "socket.io": "^4.7.5"
+  }
+}
